@@ -177,6 +177,19 @@ If a gate blocks every candidate, the raw prediction at the deadline is
 used. Wrong and right flips are the proportions of trials with at least
 one reversal to a wrong or correct class, respectively.
 
+To include CPU processing latency, run
+`python report_gates.py --workers 3 --measure-latency`. The five-fold
+policy replay runs first. Then each policy is timed alone on one CPU
+thread, using eight raw development trials from one participant per
+fold and a 20-sample packet every 100 ms. Timing includes causal
+filtering with carried state, the trailing CSP window, feature scaling,
+a stateful GRU step, and the reporting gate. The classifier and gate
+parameters come from the matching fold. The timing phase checks that
+the single-packet predictions and first/final decisions match the
+batch replay. The adjusted first-report time adds the measured mean
+processing delay on the first-report packet to the fold mean;
+it excludes acquisition hardware, transport, and display overhead.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

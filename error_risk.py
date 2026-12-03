@@ -14,6 +14,16 @@ import shin2017 as shin
 from stability_reporter import StabilityReporter
 
 
+def risk_feature_row(recent, report, seconds, report_age, revisions):
+    recent_risk = 1 - recent if report else recent
+    current_risk = recent_risk[-1]
+    return (
+        current_risk, recent_risk.mean(), np.ptp(recent_risk),
+        recent_risk[-1] - recent_risk[0], float(current_risk > 0.5),
+        np.log1p(seconds), np.log1p(report_age), np.log1p(revisions),
+    )
+
+
 def report_features(probabilities, times):
     """Return causal features, report classes, trial indexes and decision steps."""
     features, reports, trials, steps = [], [], [], []
@@ -31,13 +41,8 @@ def report_features(probabilities, times):
             if report is None:
                 continue
             recent = sequence[max(0, step - 4):step + 1]
-            current_risk = 1 - p_right if report else p_right
-            recent_risk = 1 - recent if report else recent
-            features.append((
-                current_risk, recent_risk.mean(), np.ptp(recent_risk),
-                recent_risk[-1] - recent_risk[0],
-                float(current_risk > 0.5), np.log1p(times[step]),
-                np.log1p(times[step] - times[recent_step]), np.log1p(revision_count),
+            features.append(risk_feature_row(
+                recent, report, times[step], times[step] - times[recent_step], revision_count,
             ))
             reports.append(report)
             trials.append(trial)

@@ -1,6 +1,7 @@
 """Compare report gates at a common first-report latency target on Shin development folds."""
 
 import argparse
+import pickle
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -8,7 +9,7 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.model_selection import StratifiedGroupKFold
 
 import shin2017 as shin
-from error_risk import calibration_replays, decoder_replay, fit_risk_models, report_features
+from error_risk import calibration_replays, fit_risk_models, report_features
 
 METHODS = ("Stability only", "Stability + confidence", "Stability + learned risk")
 TIMES = shin.TIMES
@@ -68,9 +69,9 @@ def evaluate_gate(probabilities, labels, accepted):
     ]
 
 
-def init_worker(data, epochs, target):
-    global DATA, EPOCHS, TARGET
-    DATA, EPOCHS, TARGET = data, epochs, target
+def init_worker(data, epochs, target, measure_latency=False):
+    global DATA, EPOCHS, TARGET, MEASURE_LATENCY
+    DATA, EPOCHS, TARGET, MEASURE_LATENCY = data, epochs, target, measure_latency
 
 
 def run_fold(job):
@@ -83,7 +84,12 @@ def run_fold(job):
     history_scores = score_candidates(models, features, trial, steps, candidate_updates(history))
     settings = [select_threshold(scores, TARGET) for scores in history_scores]
 
-    probabilities = decoder_replay(x, y, groups, train, validation, EPOCHS, 42 + fold)
+    if np.intersect1d(groups[train], groups[validation]).size:
+        raise RuntimeError("A participant crossed the decoder training boundary.")
+    pipeline = shin.train_population(x[train], y[train], EPOCHS, 42 + fold)
+    _, probabilities = shin.replay_probabilities(
+        pipeline, x[validation], y[validation], groups[validation],
+    )
     candidates = candidate_updates(probabilities)
     features, _, trial, steps = report_features(probabilities, TIMES)
     eval_scores = score_candidates(models, features, trial, steps, candidates)
@@ -91,6 +97,12 @@ def run_fold(job):
     result = np.array([evaluate_gate(probabilities, y[validation], mask) for mask in masks])
     print(f"\nFold {fold}, thresholds and calibration latency: {settings}", flush=True)
     show(result)
+    if MEASURE_LATENCY:
+        # Serialize the fold model so the CPU timing phase can run alone in the parent.
+        subject = int(groups[validation[0]])
+        subject_indices = validation[groups[validation] == subject]
+        payload = pickle.dumps((pipeline, models, settings, subject, subject_indices))
+        return result, payload
     return result
 
 
@@ -108,13 +120,15 @@ def main():
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--target-latency", type=float, default=1.25)
+    parser.add_argument("--measure-latency", action="store_true",
+                        help="Measure single-stream CPU latency after cross-validation.")
     args = parser.parse_args()
     if args.epochs < 1 or not 1 <= args.workers <= 5 or not 0.7 <= args.target_latency < 10:
         parser.error("Require positive epochs, one to five workers, and a target from 0.7 to under 10 seconds.")
     data = shin.load_shin("development")
     cv = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
     jobs = [(fold, train, val) for fold, (train, val) in enumerate(cv.split(*data), 1)]
-    worker_args = (data, args.epochs, args.target_latency)
+    worker_args = (data, args.epochs, args.target_latency, args.measure_latency)
     if args.workers == 1:
         init_worker(*worker_args)
         results = [run_fold(job) for job in jobs]
@@ -122,8 +136,14 @@ def main():
         with ProcessPoolExecutor(max_workers=args.workers, initializer=init_worker,
                                  initargs=worker_args) as executor:
             results = list(executor.map(run_fold, jobs))
+    if args.measure_latency:
+        from gate_latency import benchmark_latency
+        results, payloads = zip(*results)
     print("\nDevelopment fold means", flush=True)
-    show(np.mean(results, axis=0))
+    averages = np.mean(results, axis=0)
+    show(averages)
+    if args.measure_latency:
+        benchmark_latency(data, payloads, averages[:, 1])
 
 
 if __name__ == "__main__":
