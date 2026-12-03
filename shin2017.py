@@ -121,7 +121,7 @@ def train_population(trials, labels, epochs, seed):
     return filters, scaler, gru, head
 
 
-def evaluate(model, trials, labels, groups):
+def evaluate(model, trials, labels, groups, *, confidence=None):
     filters, scaler, gru, head = model
     values = csp_windows(trials, filters)
     values = scaler.transform(values.reshape(-1, values.shape[-1])).reshape(values.shape)
@@ -141,28 +141,38 @@ def evaluate(model, trials, labels, groups):
                 personalized[current] = calibrated(hidden[current]).softmax(dim=-1).numpy()[:, :, 1]
     scores = []
     for probabilities in (frozen, personalized):
-        decisions, times = b.stability_decisions(probabilities, TIMES)
+        decisions, times = b.stability_decisions(probabilities, TIMES, confidence=confidence)
+        early = times < TIMES[-1]
+        early_accuracy = (
+            balanced_accuracy_score(labels[early], decisions[early])
+            if np.unique(labels[early]).size == 2 else np.nan
+        )
+        early_latency = times[early].mean() if early.any() else np.nan
         fixed = [balanced_accuracy_score(labels, probabilities[:, idx] >= 0.5) for idx in REPORT_STEPS]
         scores.append([*fixed, balanced_accuracy_score(labels, decisions), times.mean(),
-                       (times < TIMES[-1]).mean()])
+                       early.mean(), early_accuracy, early_latency])
     return np.array(scores)
 
 
 def show(scores):
     print("Model                 " + "  ".join(f"{time:>6}s" for time in REPORT)
-          + "  Stability accuracy    Mean latency    Early exit")
+          + "  Exit accuracy (all)    Latency (all)    Early exit    Early accuracy    Early latency")
     for name, row in zip(("Frozen head", "Personalized head"), scores):
-        accuracy, latency, coverage = row[-3:]
-        print(f"{name:<22}" + "  ".join(f"{score:>7.2%}" for score in row[:-3])
-              + f"  {accuracy:>18.2%}  {latency:>11.3f} s  {coverage:>12.2%}")
+        accuracy, latency, coverage, early_accuracy, early_latency = row[-5:]
+        print(f"{name:<22}" + "  ".join(f"{score:>7.2%}" for score in row[:-5])
+              + f"  {accuracy:>18.2%}  {latency:>11.3f} s  {coverage:>12.2%}"
+              + f"  {early_accuracy:>14.2%}  {early_latency:>12.3f} s")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("cv", "final"))
     parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--confidence", type=float, help="Minimum confidence on each stable update.")
     parser.add_argument("--unlock-test", action="store_true")
     args = parser.parse_args()
+    if args.confidence is not None and not 0.5 <= args.confidence <= 1:
+        parser.error("Confidence must be between 0.5 and 1.")
     if args.epochs < 1:
         parser.error("Epochs must be positive.")
     if args.mode == "cv" and args.unlock_test:
@@ -173,7 +183,8 @@ def main():
     trials, labels, groups = load_shin("development")
     if args.mode == "final":
         model = train_population(trials, labels, args.epochs, 42)
-        show(evaluate(model, *load_shin("test", unlock_test=args.unlock_test)))
+        show(evaluate(model, *load_shin("test", unlock_test=args.unlock_test),
+                      confidence=args.confidence))
         return
 
     cv = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
@@ -182,7 +193,7 @@ def main():
         if np.intersect1d(groups[train], groups[val]).size:
             raise RuntimeError("A participant crossed the fold boundary.")
         model = train_population(trials[train], labels[train], args.epochs, 42 + fold)
-        result = evaluate(model, trials[val], labels[val], groups[val])
+        result = evaluate(model, trials[val], labels[val], groups[val], confidence=args.confidence)
         results.append(result)
         print(f"Fold {fold} ({len(val)} trials)")
         show(result)

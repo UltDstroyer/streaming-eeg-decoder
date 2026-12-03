@@ -177,10 +177,12 @@ def bandpower_features(trials):
     return np.log(np.maximum(power, 1e-30))
 
 
-def stability_decisions(probabilities, times=TIMES):
+def stability_decisions(probabilities, times=TIMES, *, confidence=None):
     windows = np.lib.stride_tricks.sliding_window_view(probabilities, 3, axis=1)
     low, high = windows.min(axis=-1), windows.max(axis=-1)
     stable = ((low >= 0.5) | (high < 0.5)) & (high - low <= 0.05)
+    if confidence is not None:
+        stable &= np.maximum(low, 1 - high) >= confidence
     met = stable.any(axis=1)
     steps = np.where(met, stable.argmax(axis=1) + 2, len(times) - 1)
     predictions = probabilities[np.arange(len(probabilities)), steps] >= 0.5

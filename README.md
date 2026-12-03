@@ -125,6 +125,11 @@ Report fixed-time balanced accuracy at 1, 2, 3, 4, 6, 8, and 10 seconds,
 and balanced accuracy, latency, and coverage under the existing
 three-update stability rule with a 10-second deadline.
 
+To also require at least 80% confidence on all three stable updates, run
+`python shin2017.py cv --confidence 0.8`. The output includes accuracy and
+latency among trials that qualified before the deadline, as well as results
+across all trials with the 10-second fallback.
+
 The VS Code **Shin 2017 development cross-validation** launch uses only
 development bundles. **Shin 2017 final evaluation (locked)** uses the same
 three access controls described below, with `--unlock-test` added to that
