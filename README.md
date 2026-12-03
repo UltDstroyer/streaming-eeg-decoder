@@ -209,9 +209,11 @@ more with `--runs-per-day 2` through `--runs-per-day 6`. The loader reads
 selected members from the per-participant Zenodo ZIPs by byte range and
 caches only extracted trial arrays. The model uses the 26 common EEG
 channels, causal 8–30 Hz filtering before decimation to 100 Hz,
-one-vs-rest CSP, 500 ms windows, and 100 ms updates. A three-update
-stability rule permits revised reports. Results include first and final
-balanced accuracy, latency, wrong reversals, and per-class final recall.
+one-vs-rest CSP, 500 ms windows, and 100 ms updates. The first class to
+meet the three-update stability rule is committed for the trial. If no
+class qualifies, the prediction at five seconds is used. Results include
+balanced accuracy, decision latency, and per-class recall. The separate
+revision benchmarks replay policies that can change earlier reports.
 
 Participants 04, 08, 15, and 19 are reserved. Their archives are accessed
 only by the explicitly unlocked `zhou2020.py final` path, through the same

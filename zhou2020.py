@@ -176,7 +176,8 @@ def decoder_features(trials, filters, theta=None):
     return np.concatenate((values, theta[..., None]), axis=-1)
 
 
-def stable_reports(probabilities, labels, *, allow_revision=None, allow_report=None, fallback=True):
+def stable_reports(probabilities, labels, *, allow_revision=None, allow_report=None,
+                   fallback=True, commit_first=False):
     winners = probabilities.argmax(axis=-1)
     winning_probabilities = probabilities.max(axis=-1)
     current = np.full(len(labels), -1)
@@ -194,7 +195,7 @@ def stable_reports(probabilities, labels, *, allow_revision=None, allow_report=N
         first = stable & (current == -1)
         first_class[first] = candidate[first]
         first_time[first] = TIMES[step]
-        changed = stable & (current != -1) & (candidate != current)
+        changed = stable & (current != -1) & (candidate != current) & (not commit_first)
         if allow_revision is not None:
             changed &= allow_revision[:, step]
         revised |= changed
@@ -227,7 +228,7 @@ def replay_probabilities(model, dataset, subjects, *, theta=None):
 
 
 def evaluate(model, dataset, subjects):
-    return [(actual, [stable_reports(p, actual) for p in scores])
+    return [(actual, [stable_reports(p, actual, commit_first=True) for p in scores])
             for actual, scores in replay_probabilities(model, dataset, subjects)]
 
 

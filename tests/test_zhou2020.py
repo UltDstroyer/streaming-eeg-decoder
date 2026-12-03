@@ -68,3 +68,16 @@ class ZhouTests(unittest.TestCase):
         np.testing.assert_array_equal(augmented[..., -1], np.where(np.isfinite(theta), theta, 0))
         with self.assertRaises(ValueError):
             zhou.decoder_features(trials, filters, theta[:, :-1])
+
+
+    def test_committing_first_report_prevents_a_later_stable_reversal(self):
+        probabilities = np.full((1, len(zhou.TIMES), 4), .1)
+        probabilities[0, :3, 2] = .7
+        probabilities[0, 3:, 3] = .7
+        first, final, latency, revised, wrong = zhou.stable_reports(
+            probabilities, np.array([2]), commit_first=True,
+        )
+        np.testing.assert_array_equal(first, [2])
+        np.testing.assert_array_equal(final, [2])
+        np.testing.assert_allclose(latency, [.7])
+        self.assertFalse(revised[0] or wrong[0])
