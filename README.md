@@ -121,11 +121,18 @@ under a separate cache path only if explicitly unlocked.
 Both variants train CSP and recurrent weights on the fold's training
 participants and then freeze them. The personalized variant updates
 just the classifier head using labeled, completed blocks of five trials.
-Report fixed-time balanced accuracy at 1, 2, 3, 4, 6, 8, and 10 seconds,
-and balanced accuracy, latency, and coverage under the existing
-three-update stability rule with a 10-second deadline.
+By default the replay uses stability-only reporting. It publishes the
+first stable class and continues to process the rest of the trial. A
+stable opposite class replaces the most recent report. Unstable
+updates leave the report in place. If a trial never produces a stable
+report, it uses the raw 10-second prediction at the deadline.
 
-To also require at least 80% confidence on all three stable updates, run
+The output tracks first-report accuracy and latency, final-report
+accuracy, how often the report changed, and how often the final report
+corrected or reversed a correct first decision. It also shows the raw
+prediction accuracy at 1, 2, 3, 4, 6, 8, and 10 seconds.
+
+To reproduce the earlier confidence-gated first-exit comparison, run
 `python shin2017.py cv --confidence 0.8`. The output includes accuracy and
 latency among trials that qualified before the deadline, as well as results
 across all trials with the 10-second fallback.

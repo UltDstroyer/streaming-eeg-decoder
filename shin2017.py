@@ -18,6 +18,7 @@ import torch
 
 import benchmark as b
 from personalize import UPDATE_INTERVAL, fit_personal_head
+from stability_reporter import replay_reports
 
 DEVELOPMENT_BUNDLES = ((1, 5), (6, 10), (11, 15), (16, 20), (21, 25))
 TEST_BUNDLES = ((26, 29),)
@@ -141,6 +142,16 @@ def evaluate(model, trials, labels, groups, *, confidence=None):
                 personalized[current] = calibrated(hidden[current]).softmax(dim=-1).numpy()[:, :, 1]
     scores = []
     for probabilities in (frozen, personalized):
+        fixed = [balanced_accuracy_score(labels, probabilities[:, idx] >= 0.5) for idx in REPORT_STEPS]
+        if confidence is None:
+            first, final, times, revisions = replay_reports(probabilities, TIMES)
+            scores.append([
+                *fixed, balanced_accuracy_score(labels, first), times.mean(),
+                balanced_accuracy_score(labels, final), (revisions > 0).mean(),
+                ((first != labels) & (final == labels)).mean(),
+                ((first == labels) & (final != labels)).mean(),
+            ])
+            continue
         decisions, times = b.stability_decisions(probabilities, TIMES, confidence=confidence)
         early = times < TIMES[-1]
         early_accuracy = (
@@ -148,13 +159,23 @@ def evaluate(model, trials, labels, groups, *, confidence=None):
             if np.unique(labels[early]).size == 2 else np.nan
         )
         early_latency = times[early].mean() if early.any() else np.nan
-        fixed = [balanced_accuracy_score(labels, probabilities[:, idx] >= 0.5) for idx in REPORT_STEPS]
         scores.append([*fixed, balanced_accuracy_score(labels, decisions), times.mean(),
                        early.mean(), early_accuracy, early_latency])
     return np.array(scores)
 
 
-def show(scores):
+def show(scores, *, confidence=None):
+    if confidence is None:
+        print("Model                  First accuracy    First latency    Final report    Revised    Corrected    Regressed")
+        for name, row in zip(("Frozen head", "Personalized head"), scores):
+            first, latency, last, revised, corrected, regressed = row[-6:]
+            print(f"{name:<22} {first:>13.2%} {latency:>13.3f} s {last:>14.2%}"
+                  f" {revised:>10.2%} {corrected:>12.2%} {regressed:>12.2%}")
+        print("Raw prediction balanced accuracy")
+        print("Model                  " + "  ".join(f"{time:>6}s" for time in REPORT))
+        for name, row in zip(("Frozen head", "Personalized head"), scores):
+            print(f"{name:<23}" + "  ".join(f"{score:>7.2%}" for score in row[:-6]))
+        return
     print("Model                 " + "  ".join(f"{time:>6}s" for time in REPORT)
           + "  Exit accuracy (all)    Latency (all)    Early exit    Early accuracy    Early latency")
     for name, row in zip(("Frozen head", "Personalized head"), scores):
@@ -184,7 +205,7 @@ def main():
     if args.mode == "final":
         model = train_population(trials, labels, args.epochs, 42)
         show(evaluate(model, *load_shin("test", unlock_test=args.unlock_test),
-                      confidence=args.confidence))
+                      confidence=args.confidence), confidence=args.confidence)
         return
 
     cv = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
@@ -196,9 +217,9 @@ def main():
         result = evaluate(model, trials[val], labels[val], groups[val], confidence=args.confidence)
         results.append(result)
         print(f"Fold {fold} ({len(val)} trials)")
-        show(result)
+        show(result, confidence=args.confidence)
     print(f"Development fold mean ({len(trials)} trials)")
-    show(np.mean(results, axis=0))
+    show(np.mean(results, axis=0), confidence=args.confidence)
 
 
 if __name__ == "__main__":
