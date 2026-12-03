@@ -315,6 +315,22 @@ Participants A04 and A08 are reserved. Accessing either participant's
 recordings requires the locked final-evaluation path and the same three
 controls described below.
 
+### BCI2a inference latency
+
+Run `python bci2a_latency.py` to time the personalized Riemannian pipeline
+and theta GRU on 48 raw trials from the first development fold's two
+evaluation participants. One CPU thread handles both pipelines, in
+alternating order, with 100 ms EEG packets. The Riemannian decoder carries
+covariance moments forward and applies its matrix log and logistic head at
+the two- and four-second deadlines. The GRU advances its state every
+100 ms after the first complete CSP window. Both replays include causal
+filtering and verify decision parity against batch inference.
+
+Deadline delay is the CPU time after the final packet arrives, including
+any backlog from previous packets. Total CPU time sums work over the replay
+through that deadline. Hardware acquisition, transport, user calibration,
+training, and display latency are outside these timings.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
