@@ -161,6 +161,22 @@ AUROC, Brier score, thresholded balanced accuracy, and calibration by time
 and by predicted-risk bin. Results are per reported update, so successive
 updates from the same trial are correlated. The test archives stay locked.
 
+## Gate reports using estimated error risk
+
+```sh
+python report_gates.py
+```
+
+Compare stability alone, stability plus calibrated confidence, and
+stability plus learned error risk. On each outer fold, both gates choose
+a cutoff on inner out-of-fold replays to target a 1.25-second mean first
+report. Neither cutoff is selected on the outer evaluation participants.
+The ungated stability stream runs in parallel to supply causal history
+features. A gate applies to the first stable report and to later revisions.
+If a gate blocks every candidate, the raw prediction at the deadline is
+used. Wrong and right flips are the proportions of trials with at least
+one reversal to a wrong or correct class, respectively.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

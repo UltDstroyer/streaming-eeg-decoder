@@ -50,35 +50,49 @@ def report_features(probabilities, times):
     )
 
 
-def replay_rows(x, y, groups, train, evaluation, epochs, seed):
+def decoder_replay(x, y, groups, train, evaluation, epochs, seed):
     if np.intersect1d(groups[train], groups[evaluation]).size:
         raise RuntimeError("A participant crossed the decoder training boundary.")
     pipeline = shin.train_population(x[train], y[train], epochs, seed)
     _, probabilities = shin.replay_probabilities(
         pipeline, x[evaluation], y[evaluation], groups[evaluation],
     )
+    return probabilities
+
+
+def replay_rows(x, y, groups, train, evaluation, epochs, seed):
+    probabilities = decoder_replay(x, y, groups, train, evaluation, epochs, seed)
     features, reported, trial, steps = report_features(probabilities, shin.TIMES)
     first_update = np.r_[True, trial[1:] != trial[:-1]] if len(trial) else np.zeros(0, dtype=bool)
     return features, (reported != y[evaluation][trial]).astype(int), steps, first_update
 
 
-def nested_fold(x, y, groups, fold, train, validation, epochs):
+def calibration_replays(x, y, groups, fold, train, epochs):
     inner = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=100 + fold)
-    training_rows, training_targets = [], []
+    probabilities, labels = [], []
     for index, (fit, calibration) in enumerate(
         inner.split(x[train], y[train], groups[train]), 1,
     ):
-        rows, target, _, _ = replay_rows(
+        probabilities.append(decoder_replay(
             x, y, groups, train[fit], train[calibration], epochs, 1000 + 10 * fold + index,
-        )
-        training_rows.append(rows)
-        training_targets.append(target)
-    features = np.concatenate(training_rows)
-    targets = np.concatenate(training_targets)
+        ))
+        labels.append(y[train[calibration]])
+    return np.concatenate(probabilities), np.concatenate(labels)
+
+
+def fit_risk_models(features, targets):
     risk_model = make_pipeline(StandardScaler(), LogisticRegression())
     risk_model.fit(features, targets)
     confidence_model = make_pipeline(StandardScaler(), LogisticRegression())
     confidence_model.fit(features[:, :1], targets)
+    return confidence_model, risk_model
+
+
+def nested_fold(x, y, groups, fold, train, validation, epochs):
+    probabilities, labels = calibration_replays(x, y, groups, fold, train, epochs)
+    features, reported, trial, _ = report_features(probabilities, shin.TIMES)
+    targets = (reported != labels[trial]).astype(int)
+    confidence_model, risk_model = fit_risk_models(features, targets)
 
     features, actual, steps, first = replay_rows(
         x, y, groups, train, validation, epochs, 42 + fold,
