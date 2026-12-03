@@ -294,6 +294,27 @@ Population logistic regression uses training participants, and each
 personalized logistic classifier uses that evaluation participant's days 1–5
 with the same frozen tangent reference.
 
+## BCI Competition IV 2a comparison
+
+Run `python bci2a_comparison.py cv` for left hand, right hand, both feet,
+and tongue. Cue onset is two seconds after the trial start marker. The
+benchmark uses 22 EEG channels at 250 Hz and scores fixed decisions two
+and four seconds after the cue. The GRU uses the same architecture as
+Zhou with sample counts adjusted to preserve the 500 ms window and
+100 ms cadence. Theta is relative to the two seconds before the cue.
+
+Population training uses first-session T recordings from other development
+participants. The GRU personalizes its head on the evaluation participant's
+T recordings. Riemannian logistic regression compares a frozen population
+classifier with personalized classifiers anchored at either the population
+or the participant's T-session covariance mean. All scores use the same
+second-session E trials. The experiment includes all labeled task trials,
+including trials marked as artifacts in the source.
+
+Participants A04 and A08 are reserved. Accessing either participant's
+recordings requires the locked final-evaluation path and the same three
+controls described below.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

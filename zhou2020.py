@@ -133,9 +133,10 @@ def load_dataset(partition, *, unlock_test=False, runs_per_day=1):
         return dict(zip(subjects, workers.map(load, subjects)))
 
 
-def train_population(dataset, subjects, epochs, seed, *, theta=None):
+def train_population(dataset, subjects, epochs, seed, *, theta=None, window=WINDOW, stride=STRIDE):
     # Build class means in participant-sized batches to bound memory usage.
-    totals = np.zeros((len(CLASSES), 26, 26))
+    channels = dataset[subjects[0]][0].shape[1]
+    totals = np.zeros((len(CLASSES), channels, channels))
     counts = np.zeros(len(CLASSES))
     for subject in subjects:
         x, y, _ = dataset[subject]
@@ -149,7 +150,8 @@ def train_population(dataset, subjects, epochs, seed, *, theta=None):
         for cls in range(len(CLASSES))
     ])
     values = np.concatenate([
-        decoder_features(dataset[subject][0], filters, None if theta is None else theta[subject])
+        decoder_features(dataset[subject][0], filters, None if theta is None else theta[subject],
+                         window=window, stride=stride)
         for subject in subjects
     ])
     labels = np.concatenate([dataset[subject][1] for subject in subjects])
@@ -161,12 +163,12 @@ def train_population(dataset, subjects, epochs, seed, *, theta=None):
     return filters, scaler, gru, head
 
 
-def csp_windows(trials, filters):
-    return b.csp_features(trials, filters, window=WINDOW, stride=STRIDE).astype(np.float32)
+def csp_windows(trials, filters, *, window=WINDOW, stride=STRIDE):
+    return b.csp_features(trials, filters, window=window, stride=stride).astype(np.float32)
 
 
-def decoder_features(trials, filters, theta=None):
-    values = csp_windows(trials, filters)
+def decoder_features(trials, filters, theta=None, *, window=WINDOW, stride=STRIDE):
+    values = csp_windows(trials, filters, window=window, stride=stride)
     if theta is None:
         return values
     if theta.shape != values.shape[:2]:
@@ -205,12 +207,13 @@ def stable_reports(probabilities, labels, *, allow_revision=None, allow_report=N
     return first_class, final, first_time, revised, wrong_revision
 
 
-def replay_probabilities(model, dataset, subjects, *, theta=None):
+def replay_probabilities(model, dataset, subjects, *, theta=None, window=WINDOW, stride=STRIDE):
     filters, scaler, gru, head = model
     results = []
     for subject in subjects:
         trials, labels, days = dataset[subject]
-        values = decoder_features(trials, filters, None if theta is None else theta[subject])
+        values = decoder_features(trials, filters, None if theta is None else theta[subject],
+                                  window=window, stride=stride)
         values = scaler.transform(values.reshape(-1, values.shape[-1])).reshape(values.shape)
         with torch.no_grad():
             hidden, _ = gru(torch.as_tensor(values, dtype=torch.float32))
