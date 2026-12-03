@@ -282,6 +282,18 @@ Personalized LDA is refit on days 1–5; personalized FBCNet freezes the
 encoder and updates only the head on those days. Evaluation uses the
 same available days 6–7 trials as the existing GRU comparison.
 
+### Riemannian covariance baseline
+
+Run `python zhou_riemannian.py` to compare tangent-space logistic regression
+with the personalized theta GRU on the same two-second trials. The baseline
+uses trace-normalized covariance on the existing 26-channel 8–30 Hz input,
+with 10% shrinkage toward a scaled identity. It projects covariance into the
+tangent space at the affine-invariant mean of the training participants.
+Both a 500 ms trailing window and a two-second prefix are evaluated.
+Population logistic regression uses training participants, and each
+personalized logistic classifier uses that evaluation participant's days 1–5
+with the same frozen tangent reference.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
