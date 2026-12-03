@@ -49,8 +49,8 @@ def theta_windows(recording):
 
 
 def load_theta_run(folder, subject, day):
-    if subject not in z.DEVELOPMENT_SUBJECTS or day not in (6, 7):
-        raise PermissionError("Only late-day development recordings can be opened here.")
+    if subject not in z.DEVELOPMENT_SUBJECTS or day not in range(1, 8):
+        raise PermissionError("Only Zhou development recordings can be opened here.")
     local = folder / f"S{subject:02d}.zip"
     member = f"session_{day}/run_01.npz"
     if local.exists():
@@ -71,10 +71,10 @@ def load_theta_run(folder, subject, day):
         return theta_windows(recording)
 
 
-def load_theta(dataset):
+def load_theta(dataset, *, all_days=False):
     folder = z.b.ROOT / "data" / "zhou2020" / "development"
     jobs = [(subject, day) for subject, (_, _, days) in dataset.items()
-            for day in np.unique(days[days >= 6])]
+            for day in np.unique(days if all_days else days[days >= 6])]
 
     def load(job):
         subject, day = job

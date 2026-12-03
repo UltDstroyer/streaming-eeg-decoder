@@ -56,3 +56,15 @@ class ZhouTests(unittest.TestCase):
         np.testing.assert_array_equal(final, [-1])
         self.assertTrue(np.isnan(latency[0]))
         self.assertFalse(revised[0] or wrong[0])
+
+    def test_theta_features_preserve_csp_and_fill_unavailable_windows(self):
+        trials = np.ones((1, 26, 500), dtype=np.float32)
+        filters = np.eye(26)[:8]
+        theta = np.full((1, len(zhou.TIMES)), -np.inf)
+        theta[:, zhou.TIMES >= 2] = 2.
+        baseline = zhou.decoder_features(trials, filters)
+        augmented = zhou.decoder_features(trials, filters, theta)
+        np.testing.assert_array_equal(augmented[..., :-1], baseline)
+        np.testing.assert_array_equal(augmented[..., -1], np.where(np.isfinite(theta), theta, 0))
+        with self.assertRaises(ValueError):
+            zhou.decoder_features(trials, filters, theta[:, :-1])

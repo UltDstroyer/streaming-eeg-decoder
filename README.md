@@ -245,6 +245,18 @@ reports coverage by class and final accuracy on the common covered
 trials. The theta proxy is a hypothesis about attention; this dataset
 contains no measured focus labels.
 
+### Theta as a decoder feature
+
+Run `python zhou_theta_features.py` to compare the eight motor-imagery CSP
+features with the same eight features plus a continuous frontal theta-power
+change feature. The feature uses the gate experiment's Fz/FCz reference and
+two-second trailing window. Before that window is available, it takes the
+neutral baseline-change value of 0 dB. Both models use the same CSP filters,
+four participant-disjoint folds, head personalization protocol and
+stability-only reporting. The theta feature does not gate reports.
+The comparison reads the required early-day theta only for development
+participants; the published theta-gating command still loads late days only.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
