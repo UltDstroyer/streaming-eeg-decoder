@@ -259,6 +259,16 @@ stability-only reporting. The theta feature does not gate reports.
 The comparison reads the required early-day theta only for development
 participants; the published theta-gating command still loads late days only.
 
+### Fixed-time CSP + LDA comparison
+
+Run `python zhou_lda_comparison.py` to compare the theta-augmented personalized
+GRU with CSP + shrinkage LDA at 2, 3, 4, and 5 seconds. The comparison keeps
+the same population CSP filters and participant splits. LDA sees either the
+most recent 500 ms or all EEG from task onset to the decision time. At each
+time, fit a population LDA on the training participants and a personalized
+LDA on each evaluation participant's days 1–5. All methods are scored on
+the same available days 6–7 trials.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
