@@ -43,3 +43,16 @@ class ZhouTests(unittest.TestCase):
         np.testing.assert_array_equal(final, [2])
         np.testing.assert_allclose(latency, [.7])
         self.assertFalse(revised[0] or wrong[0])
+
+
+    def test_closed_publication_gate_abstains_without_deadline_fallback(self):
+        probabilities = np.full((1, len(zhou.TIMES), 4), .1)
+        probabilities[:, :, 1] = .7
+        first, final, latency, revised, wrong = zhou.stable_reports(
+            probabilities, np.array([1]), allow_report=np.zeros(probabilities.shape[:2], dtype=bool),
+            fallback=False,
+        )
+        np.testing.assert_array_equal(first, [-1])
+        np.testing.assert_array_equal(final, [-1])
+        self.assertTrue(np.isnan(latency[0]))
+        self.assertFalse(revised[0] or wrong[0])

@@ -228,6 +228,23 @@ only inner out-of-fold predictions. Of the cutoffs within 0.5 percentage
 points of the best inner final balanced accuracy, selection favors fewer wrong
 reversals. All three policies use the same personalized decoder and outer folds.
 
+### Theta-based publication gate
+
+Run `python zhou_theta_gate.py` to test a separate frontal theta proxy on
+the same four development folds. The CSP/GRU still uses only 8–30 Hz.
+The publication gate uses causal 4–8 Hz power averaged over Fz and FCz
+in the trailing two seconds, relative to a two-second baseline ending
+one second before the imagery starts. The default gate opens at +1 dB.
+A closed gate suppresses both new reports and revisions. The decoder
+keeps updating internally and the policy abstains if the gate never
+permits a stable report.
+
+The comparison includes stability alone and stability delayed to two
+seconds, both with abstention instead of a forced deadline report. It
+reports coverage by class and final accuracy on the common covered
+trials. The theta proxy is a hypothesis about attention; this dataset
+contains no measured focus labels.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

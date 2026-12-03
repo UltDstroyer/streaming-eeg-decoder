@@ -162,12 +162,12 @@ def csp_windows(trials, filters):
     return b.csp_features(trials, filters, window=WINDOW, stride=STRIDE).astype(np.float32)
 
 
-def stable_reports(probabilities, labels, *, allow_revision=None):
+def stable_reports(probabilities, labels, *, allow_revision=None, allow_report=None, fallback=True):
     winners = probabilities.argmax(axis=-1)
     winning_probabilities = probabilities.max(axis=-1)
     current = np.full(len(labels), -1)
-    first_class = winners[:, -1].copy()
-    first_time = np.full(len(labels), TIMES[-1])
+    first_class = winners[:, -1].copy() if fallback else np.full(len(labels), -1)
+    first_time = np.full(len(labels), TIMES[-1] if fallback else np.nan)
     revised = np.zeros(len(labels), dtype=bool)
     wrong_revision = revised.copy()
     for step in range(2, len(TIMES)):
@@ -175,6 +175,8 @@ def stable_reports(probabilities, labels, *, allow_revision=None):
         scores = winning_probabilities[:, step - 2:step + 1]
         candidate = classes[:, -1]
         stable = (classes == candidate[:, None]).all(axis=1) & (np.ptp(scores, axis=1) <= .05)
+        if allow_report is not None:
+            stable &= allow_report[:, step]
         first = stable & (current == -1)
         first_class[first] = candidate[first]
         first_time[first] = TIMES[step]
@@ -184,7 +186,7 @@ def stable_reports(probabilities, labels, *, allow_revision=None):
         revised |= changed
         wrong_revision |= changed & (candidate != labels)
         current[first | changed] = candidate[first | changed]
-    final = np.where(current == -1, winners[:, -1], current)
+    final = np.where(current == -1, winners[:, -1], current) if fallback else current
     return first_class, final, first_time, revised, wrong_revision
 
 
