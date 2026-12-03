@@ -47,7 +47,7 @@ def require_test_access(requested):
         raise PermissionError("confirm_final_evaluation is locked.")
 
 
-def load_trials(subjects, *, partition, unlock_test=False):
+def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
     subjects = tuple(subjects)
     if partition == "test":
         require_test_access(unlock_test)
@@ -92,7 +92,8 @@ def load_trials(subjects, *, partition, unlock_test=False):
         return subject, path
 
     trials, labels, groups = [], [], []
-    bandpass = butter(4, [8, 30], fs=RATE, btype="bandpass", output="sos")
+    bands = ((8, 13), (13, 30)) if features == "bandpower" else ((8, 30),)
+    bandpasses = [butter(4, band, fs=RATE, btype="bandpass", output="sos") for band in bands]
     reference_channels = None
     with ThreadPoolExecutor(max_workers=8) as pool:
         for subject, path in pool.map(cached_recording, files):
@@ -107,7 +108,12 @@ def load_trials(subjects, *, partition, unlock_test=False):
                 raise ValueError(f"Inconsistent channel order in {name}")
 
             # Preserve the filter's past state before each cue.
-            signal = sosfilt(bandpass, raw.get_data(), axis=-1)
+            if features == "bandpower":
+                channel_names = {channel.rstrip(".").upper(): channel for channel in channels}
+                samples = raw.get_data(picks=[channel_names["C3"], channel_names["C4"]])
+            else:
+                samples = raw.get_data()
+            signal = np.concatenate([sosfilt(sos, samples, axis=-1) for sos in bandpasses])
             for annotation in raw.annotations:
                 label = annotation["description"]
                 if label not in ("T1", "T2"):
@@ -148,23 +154,43 @@ def csp_features(trials, filters):
     return np.log(np.maximum(normalized, 1e-12))
 
 
-def compare(train_x, train_y, eval_x, eval_y, epochs, seed):
+def bandpower_features(trials):
+    windows = np.lib.stride_tricks.sliding_window_view(trials, WINDOW, axis=-1)
+    power = np.mean(windows[:, :, ::STRIDE] ** 2, axis=-1).swapaxes(1, 2)
+    return np.log(np.maximum(power, 1e-30))
+
+
+def stability_scores(probabilities, labels):
+    windows = np.lib.stride_tricks.sliding_window_view(probabilities, 3, axis=1)
+    low, high = windows.min(axis=-1), windows.max(axis=-1)
+    stable = ((low >= 0.5) | (high < 0.5)) & (high - low <= 0.05)
+    met = stable.any(axis=1)
+    steps = np.where(met, stable.argmax(axis=1) + 2, len(TIMES) - 1)
+    predictions = probabilities[np.arange(len(labels)), steps] >= 0.5
+    times = TIMES[steps]
+    return balanced_accuracy_score(labels, predictions), times.mean(), (times < TIMES[-1]).mean()
+
+
+def compare(train_x, train_y, eval_x, eval_y, epochs, seed, *,
+            feature_set="csp", stability=False):
     import torch
     from torch import nn
 
     if set(train_y) != {0, 1} or set(eval_y) != {0, 1}:
         raise ValueError("Both partitions must contain both imagery classes.")
 
-    filters = fit_csp(train_x, train_y)
-    train = csp_features(train_x, filters)
-    evaluation = csp_features(eval_x, filters)
+    if feature_set == "bandpower":
+        train, evaluation = bandpower_features(train_x), bandpower_features(eval_x)
+    else:
+        filters = fit_csp(train_x, train_y)
+        train, evaluation = csp_features(train_x, filters), csp_features(eval_x, filters)
     width = train.shape[-1]
     scaler = StandardScaler().fit(train.reshape(-1, width))
     train = scaler.transform(train.reshape(-1, width)).reshape(train.shape)
     evaluation = scaler.transform(evaluation.reshape(-1, width)).reshape(evaluation.shape)
     lda = LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")
     lda.fit(train.reshape(-1, width), np.repeat(train_y, train.shape[1]))
-    lda_predictions = lda.predict(evaluation.reshape(-1, width)).reshape(evaluation.shape[:2])
+
 
     torch.manual_seed(seed)
     torch.set_num_threads(1)
@@ -185,7 +211,15 @@ def compare(train_x, train_y, eval_x, eval_y, epochs, seed):
     head.eval()
     with torch.inference_mode():
         sequence, _ = gru(torch.tensor(evaluation, dtype=torch.float32))
-        gru_predictions = head(sequence).argmax(dim=-1).numpy()
+        logits = head(sequence)
+        if stability:
+            lda_probs = lda.predict_proba(evaluation.reshape(-1, width))
+            return np.array([
+                stability_scores(lda_probs[:, 1].reshape(evaluation.shape[:2]), eval_y),
+                stability_scores(logits.softmax(dim=-1).numpy()[:, :, 1], eval_y),
+            ])
+        gru_predictions = logits.argmax(dim=-1).numpy()
+    lda_predictions = lda.predict(evaluation.reshape(-1, width)).reshape(evaluation.shape[:2])
 
     return np.array([
         [balanced_accuracy_score(eval_y, predictions[:, step]) for step in REPORT]
@@ -193,30 +227,50 @@ def compare(train_x, train_y, eval_x, eval_y, epochs, seed):
     ])
 
 
-def cross_validate(trials, labels, groups, folds, epochs):
+def cross_validate(trials, labels, groups, folds, epochs, *, feature_set="csp", stability=False):
     cv = StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=42)
     scores = []
     for fold, (train, val) in enumerate(cv.split(trials, labels, groups), start=1):
         if np.intersect1d(groups[train], groups[val]).size:
             raise RuntimeError("A participant crossed the fold boundary.")
-        result = compare(trials[train], labels[train], trials[val], labels[val], epochs, 42 + fold)
+        result = compare(
+            trials[train], labels[train], trials[val], labels[val], epochs, 42 + fold,
+            feature_set=feature_set, stability=stability,
+        )
         print(f"Fold {fold} ({len(set(groups[val]))} validation participants)")
-        print_scores(result)
+        print_scores(result, feature_set=feature_set, stability=stability)
         scores.append(result)
     print("Cross-validation mean ± sample SD")
-    print_scores(np.mean(scores, axis=0), np.std(scores, axis=0, ddof=1))
+    print_scores(
+        np.mean(scores, axis=0), np.std(scores, axis=0, ddof=1),
+        feature_set=feature_set, stability=stability,
+    )
 
 
-def print_scores(scores, deviations=None):
-    print("Model         " + "  ".join(f"{time:>12.1f}s" for time in TIMES[REPORT]))
-    for row, name in enumerate(("CSP + LDA", "CSP + GRU")):
+def print_scores(scores, deviations=None, *, feature_set="csp", stability=False):
+    prefix = "CSP" if feature_set == "csp" else "Bandpower"
+    if stability:
+        print(f"{'Model':<17} {'Balanced accuracy':>20} {'Mean latency (s)':>20} {'Early exit rate':>20}")
+        for index, classifier in enumerate(("LDA", "GRU")):
+            accuracy, latency, coverage = scores[index]
+            cells = [f"{accuracy:.2%}", f"{latency:.3f}", f"{coverage:.2%}"]
+            if deviations is not None:
+                acc_sd, lat_sd, coverage_sd = deviations[index]
+                cells[0] += f" ± {100 * acc_sd:.2f} pp"
+                cells[1] += f" ± {lat_sd:.3f}"
+                cells[2] += f" ± {100 * coverage_sd:.2f} pp"
+            name = f"{prefix} + {classifier}"
+            print(f"{name:<17}" + "".join(f" {cell:>20}" for cell in cells))
+        return
+    print("Model             " + "  ".join(f"{time:>12.1f}s" for time in TIMES[REPORT]))
+    for row, name in enumerate((f"{prefix} + LDA", f"{prefix} + GRU")):
         cells = []
         for column, value in enumerate(scores[row]):
             cell = f"{value:.1%}"
             if deviations is not None:
                 cell += f" ± {deviations[row, column] * 100:.1f}"
             cells.append(f"{cell:>13}")
-        print(f"{name:<14}" + "  ".join(cells))
+        print(f"{name:<18}" + "  ".join(cells))
 
 
 def main():
@@ -225,6 +279,8 @@ def main():
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--dev-subjects", type=int, default=len(DEV))
+    parser.add_argument("--features", choices=["csp", "bandpower"], default="csp")
+    parser.add_argument("--stability", action="store_true", help="Evaluate the stability exit rule.")
     parser.add_argument("--unlock-test", action="store_true")
     args = parser.parse_args()
     if args.epochs < 1 or not 2 <= args.folds <= args.dev_subjects <= len(DEV):
@@ -236,14 +292,17 @@ def main():
         if args.dev_subjects != len(DEV):
             parser.error("Final evaluation requires the entire development partition.")
 
-    trials, labels, groups = load_trials(DEV[:args.dev_subjects], partition="development")
+    trials, labels, groups = load_trials(
+        DEV[:args.dev_subjects], partition="development", features=args.features,
+    )
+    options = dict(feature_set=args.features, stability=args.stability)
     if args.mode == "cv":
-        cross_validate(trials, labels, groups, args.folds, args.epochs)
+        cross_validate(trials, labels, groups, args.folds, args.epochs, **options)
     else:
         test_x, test_y, _ = load_trials(
-            sorted(TEST), partition="test", unlock_test=args.unlock_test
+            sorted(TEST), partition="test", unlock_test=args.unlock_test, features=args.features,
         )
-        print_scores(compare(trials, labels, test_x, test_y, args.epochs, 42))
+        print_scores(compare(trials, labels, test_x, test_y, args.epochs, 42, **options), **options)
 
 
 if __name__ == "__main__":
