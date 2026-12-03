@@ -16,6 +16,22 @@
       "program": "${workspaceFolder}/benchmark.py",
       "args": ["final"],
       "console": "integratedTerminal"
+    },
+    {
+      "name": "Shin 2017 development cross-validation",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/shin2017.py",
+      "args": ["cv"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Shin 2017 final evaluation (locked)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/shin2017.py",
+      "args": ["final"],
+      "console": "integratedTerminal"
     }
   ]
 }

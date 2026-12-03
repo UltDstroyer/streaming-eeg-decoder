@@ -163,10 +163,10 @@ def csp_from_covariances(left, right):
     return vectors[:, [0, 1, -2, -1]].T
 
 
-def csp_features(trials, filters):
+def csp_features(trials, filters, *, window=WINDOW, stride=STRIDE):
     projected = filters @ trials
-    windows = np.lib.stride_tricks.sliding_window_view(projected, WINDOW, axis=-1)
-    variance = windows[:, :, ::STRIDE].var(axis=-1).swapaxes(1, 2)
+    windows = np.lib.stride_tricks.sliding_window_view(projected, window, axis=-1)
+    variance = windows[:, :, ::stride].var(axis=-1).swapaxes(1, 2)
     normalized = variance / np.maximum(variance.sum(axis=-1, keepdims=True), 1e-30)
     return np.log(np.maximum(normalized, 1e-12))
 
@@ -177,14 +177,14 @@ def bandpower_features(trials):
     return np.log(np.maximum(power, 1e-30))
 
 
-def stability_decisions(probabilities):
+def stability_decisions(probabilities, times=TIMES):
     windows = np.lib.stride_tricks.sliding_window_view(probabilities, 3, axis=1)
     low, high = windows.min(axis=-1), windows.max(axis=-1)
     stable = ((low >= 0.5) | (high < 0.5)) & (high - low <= 0.05)
     met = stable.any(axis=1)
-    steps = np.where(met, stable.argmax(axis=1) + 2, len(TIMES) - 1)
+    steps = np.where(met, stable.argmax(axis=1) + 2, len(times) - 1)
     predictions = probabilities[np.arange(len(probabilities)), steps] >= 0.5
-    return predictions, TIMES[steps]
+    return predictions, times[steps]
 
 
 def stability_scores(probabilities, labels):

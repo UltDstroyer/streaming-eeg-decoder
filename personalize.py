@@ -43,10 +43,14 @@ def aligned_csp(population, filters, history, labels):
 
 
 def recalibrate_head(gru, population_head, trials, labels, filters, scaler):
-    head = deepcopy(population_head)
-    optimizer = torch.optim.Adam(head.parameters(), lr=0.01)
     with torch.no_grad():
         hidden, _ = gru(features(trials, filters, scaler))
+    return fit_personal_head(population_head, hidden, labels)
+
+
+def fit_personal_head(population_head, hidden, labels):
+    head = deepcopy(population_head)
+    optimizer = torch.optim.Adam(head.parameters(), lr=0.01)
     targets = torch.as_tensor(np.broadcast_to(labels[:, None], hidden.shape[:2]).copy())
     weights = torch.as_tensor(len(labels) / (2 * np.bincount(labels)), dtype=torch.float32)
     anchors = tuple(p.detach() for p in population_head.parameters())

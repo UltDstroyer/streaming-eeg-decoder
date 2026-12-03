@@ -105,6 +105,31 @@ blends class covariance estimates with a population prior equivalent to 12
 trials per class. The recurrent weights and population feature scaling are fixed
 in all variants. This replay uses development data only.
 
+## Ten-second motor imagery replay
+
+```sh
+python shin2017.py cv
+```
+
+This experiment uses the original TU Berlin Shin 2017 Experiment A
+EEG release. It extracts ten seconds from each imagery-onset marker at
+200 Hz and applies a causal 8–30 Hz filter before trial extraction.
+Five participant-disjoint folds cover participants 01–25. The released
+bundle for participants 26–29 is reserved for final evaluation and stored
+under a separate cache path only if explicitly unlocked.
+
+Both variants train CSP and recurrent weights on the fold's training
+participants and then freeze them. The personalized variant updates
+just the classifier head using labeled, completed blocks of five trials.
+Report fixed-time balanced accuracy at 1, 2, 3, 4, 6, 8, and 10 seconds,
+and balanced accuracy, latency, and coverage under the existing
+three-update stability rule with a 10-second deadline.
+
+The VS Code **Shin 2017 development cross-validation** launch uses only
+development bundles. **Shin 2017 final evaluation (locked)** uses the same
+three access controls described below, with `--unlock-test` added to that
+launch only when authorizing evaluation on participants 26–29.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
