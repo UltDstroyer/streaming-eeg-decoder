@@ -344,6 +344,19 @@ training with two-second-only loss and an input ablation without theta.
 A separate logistic classifier refits the original GRU's frozen two-second
 hidden representation on first-session trials.
 
+### BCI2a aligned CSP and covariance recurrence
+
+Run `python bci2a_adapted_gru.py` to compare the two-second frozen population
+CSP GRU with a GRU trained and evaluated on personalized CSP filters. Each
+participant's first-session CSP components are matched within their class
+pair to the fold's population reference. All GRU readouts are refit with
+logistic regression on the participant's first-session two-second states.
+The direct classifier uses the same personalized CSP window history.
+The covariance GRU instead uses full 22-channel covariance prefixes, projected
+at the population's two-second training-only Riemannian mean. The standalone
+covariance baseline uses a first-session personal reference. No model
+receives theta in this experiment.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
