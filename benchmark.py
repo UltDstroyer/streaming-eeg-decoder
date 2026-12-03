@@ -140,14 +140,23 @@ def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
     return np.stack(trials), np.array(labels), np.array(groups)
 
 
-def fit_csp(trials, labels):
+def trial_covariances(trials):
     # Compute average covariance without materializing a centered dataset.
     mean = trials.mean(axis=-1)
     covariance = (trials @ trials.swapaxes(1, 2)) / trials.shape[-1]
     covariance -= mean[:, :, None] * mean[:, None, :]
     scale = np.trace(covariance, axis1=1, axis2=2)
     covariance /= np.maximum(scale, np.finfo(float).tiny)[:, None, None]
+    return covariance
+
+
+def fit_csp(trials, labels):
+    covariance = trial_covariances(trials)
     left, right = (covariance[labels == cls].mean(axis=0) for cls in (0, 1))
+    return csp_from_covariances(left, right)
+
+
+def csp_from_covariances(left, right):
     total = left + right
     regularization = 1e-3 * np.trace(total) / len(total)
     _, vectors = eigh(left, total + regularization * np.eye(len(total)))
@@ -168,21 +177,49 @@ def bandpower_features(trials):
     return np.log(np.maximum(power, 1e-30))
 
 
-def stability_scores(probabilities, labels):
+def stability_decisions(probabilities):
     windows = np.lib.stride_tricks.sliding_window_view(probabilities, 3, axis=1)
     low, high = windows.min(axis=-1), windows.max(axis=-1)
     stable = ((low >= 0.5) | (high < 0.5)) & (high - low <= 0.05)
     met = stable.any(axis=1)
     steps = np.where(met, stable.argmax(axis=1) + 2, len(TIMES) - 1)
-    predictions = probabilities[np.arange(len(labels)), steps] >= 0.5
-    times = TIMES[steps]
+    predictions = probabilities[np.arange(len(probabilities)), steps] >= 0.5
+    return predictions, TIMES[steps]
+
+
+def stability_scores(probabilities, labels):
+    predictions, times = stability_decisions(probabilities)
     return balanced_accuracy_score(labels, predictions), times.mean(), (times < TIMES[-1]).mean()
+
+
+def train_gru(train, train_y, epochs, seed):
+    import torch
+    from torch import nn
+
+    width = train.shape[-1]
+    torch.manual_seed(seed)
+    torch.set_num_threads(1)
+    gru = nn.GRU(width, 16, batch_first=True)
+    head = nn.Linear(16, 2)
+    optimizer = torch.optim.Adam([*gru.parameters(), *head.parameters()], lr=0.003)
+    features = torch.tensor(train, dtype=torch.float32)
+    labels = torch.tensor(train_y, dtype=torch.long)
+    for _ in range(epochs):
+        for batch in torch.randperm(len(features)).split(64):
+            optimizer.zero_grad()
+            sequence, _ = gru(features[batch])
+            logits = head(sequence).transpose(1, 2)
+            targets = labels[batch, None].expand(-1, sequence.shape[1])
+            nn.functional.cross_entropy(logits, targets).backward()
+            optimizer.step()
+    gru.eval()
+    head.eval()
+    return gru, head
 
 
 def compare(train_x, train_y, eval_x, eval_y, epochs, seed, *,
             feature_set="csp", stability=False):
     import torch
-    from torch import nn
 
     if set(train_y) != {0, 1} or set(eval_y) != {0, 1}:
         raise ValueError("Both partitions must contain both imagery classes.")
@@ -208,23 +245,7 @@ def compare(train_x, train_y, eval_x, eval_y, epochs, seed, *,
     lda = LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")
     lda.fit(train.reshape(-1, width), np.repeat(train_y, train.shape[1]))
 
-    torch.manual_seed(seed)
-    torch.set_num_threads(1)
-    gru = nn.GRU(width, 16, batch_first=True)
-    head = nn.Linear(16, 2)
-    optimizer = torch.optim.Adam([*gru.parameters(), *head.parameters()], lr=0.003)
-    features = torch.tensor(train, dtype=torch.float32)
-    labels = torch.tensor(train_y, dtype=torch.long)
-    for _ in range(epochs):
-        for batch in torch.randperm(len(features)).split(64):
-            optimizer.zero_grad()
-            sequence, _ = gru(features[batch])
-            logits = head(sequence).transpose(1, 2)
-            targets = labels[batch, None].expand(-1, sequence.shape[1])
-            nn.functional.cross_entropy(logits, targets).backward()
-            optimizer.step()
-    gru.eval()
-    head.eval()
+    gru, head = train_gru(train, train_y, epochs, seed)
     with torch.inference_mode():
         sequence, _ = gru(torch.tensor(evaluation, dtype=torch.float32))
         logits = head(sequence)

@@ -89,6 +89,22 @@ use the prediction at 3 seconds. The output reports balanced accuracy
 across all trials, mean time from cue to decision, and the fraction
 decided strictly before 3 seconds.
 
+## Replay participant calibration
+
+```sh
+python personalize.py
+```
+
+The replay uses the same five development folds and stability rule.
+Participants in each validation fold begin with the population CSP and GRU.
+Their trials are replayed in recording order. After each block of five trials,
+earlier labels can be used to recalibrate, once at least two trials per class
+are available. The three variants keep the model frozen, recalibrate just the
+linear GRU head, or update CSP and recalibrate that same head. Adaptive CSP
+blends class covariance estimates with a population prior equivalent to 12
+trials per class. The recurrent weights and population feature scaling are fixed
+in all variants. This replay uses development data only.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
