@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "EEG development cross-validation",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/benchmark.py",
+      "args": ["cv"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "EEG final evaluation (locked)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/benchmark.py",
+      "args": ["final"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

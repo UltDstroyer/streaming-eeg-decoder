@@ -1,0 +1,3 @@
+# Change these manually in VS Code only when authorizing final evaluation.
+allow_test_data = false
+confirm_final_evaluation = false

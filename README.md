@@ -31,3 +31,46 @@ Report balanced accuracy, time from cue to decision, and the fraction of trials 
 2. Implement the fixed-window baselines and the streaming recurrent decoder.
 3. Evaluate the decision rule and build the replay demo.
 4. Test adaptive step skipping and measure compute savings at comparable accuracy and coverage.
+
+## Run development cross-validation
+
+The benchmark uses PhysioNet EEG Motor Movement/Imagery Dataset v1.0.0.
+It reads only the left/right imagined-fist runs (4, 8, and 12), with T1
+mapped to left and T2 mapped to right. The fixed split reserves 20
+participants before any downloads and assigns 86 to development. Three
+128 Hz participants are excluded from this 160 Hz benchmark.
+
+With Python 3.11 or later, install dependencies and run:
+
+```sh
+python -m pip install -r requirements.txt
+python benchmark.py cv
+```
+
+In VS Code, select **EEG development cross-validation** in Run and Debug.
+For a smaller development smoke run, use
+`python benchmark.py cv --dev-subjects 8 --folds 4 --epochs 5`.
+EDF files are cached in `data/development/`.
+
+The default run uses five participant-disjoint folds. In each fold CSP,
+feature scaling, LDA, and the GRU are fit on training participants only.
+Both classifiers receive identical four-component CSP log-variance
+features from trailing 500 ms windows, refreshed every 100 ms after the
+cue. LDA predicts from the current window. The GRU also carries state
+across windows within the same trial. The bandpass is causal. The
+benchmark prints balanced accuracy at 0.5, 1, 1.5, 2, and 3 seconds for
+each validation fold, then the fold mean and standard deviation.
+
+## Held-out test access
+
+The test participants are reserved by ID in `benchmark.py`. Their EDF
+files are downloaded into `data/test/` only during an authorized final
+evaluation. Cross-validation rejects test unlock requests and the data
+loader rejects participant IDs outside the requested partition.
+
+Final evaluation requires all three controls to be changed manually in
+VS Code. Set both `allow_test_data` and `confirm_final_evaluation` to
+`true` in `test_access.toml`, then add `"--unlock-test"` to the
+**EEG final evaluation (locked)** launch configuration's arguments.
+Choose the final model settings using development results before opening
+the holdout. Restore the flags and remove the launch argument after use.
