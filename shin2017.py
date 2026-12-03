@@ -122,7 +122,7 @@ def train_population(trials, labels, epochs, seed):
     return filters, scaler, gru, head
 
 
-def evaluate(model, trials, labels, groups, *, confidence=None):
+def replay_probabilities(model, trials, labels, groups):
     filters, scaler, gru, head = model
     values = csp_windows(trials, filters)
     values = scaler.transform(values.reshape(-1, values.shape[-1])).reshape(values.shape)
@@ -140,8 +140,12 @@ def evaluate(model, trials, labels, groups, *, confidence=None):
             calibrated = fit_personal_head(head, hidden[previous], labels[previous])
             with torch.inference_mode():
                 personalized[current] = calibrated(hidden[current]).softmax(dim=-1).numpy()[:, :, 1]
+    return frozen, personalized
+
+
+def evaluate(model, trials, labels, groups, *, confidence=None):
     scores = []
-    for probabilities in (frozen, personalized):
+    for probabilities in replay_probabilities(model, trials, labels, groups):
         fixed = [balanced_accuracy_score(labels, probabilities[:, idx] >= 0.5) for idx in REPORT_STEPS]
         if confidence is None:
             first, final, times, revisions = replay_reports(probabilities, TIMES)

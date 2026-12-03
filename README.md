@@ -142,6 +142,25 @@ development bundles. **Shin 2017 final evaluation (locked)** uses the same
 three access controls described below, with `--unlock-test` added to that
 launch only when authorizing evaluation on participants 26–29.
 
+## Estimate whether the current report is wrong
+
+```sh
+python error_risk.py
+```
+
+Nested participant cross-validation on Shin development data fits a logistic
+error predictor on out-of-fold personalized GRU reports. It uses the current
+probability assigned to the reported class, recent probability behavior,
+elapsed time, and the report's age and revision count. Its target is whether
+the current report disagrees with the trial label. Earlier labels may still
+personalize the GRU head during replay, following the same blockwise protocol.
+
+The benchmark compares the report-history model against a calibrated
+confidence-only baseline and a constant training-fold error rate. It prints
+AUROC, Brier score, thresholded balanced accuracy, and calibration by time
+and by predicted-risk bin. Results are per reported update, so successive
+updates from the same trial are correlated. The test archives stay locked.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
