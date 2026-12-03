@@ -367,6 +367,20 @@ variant fits each participant's CSP using days 1–5 before matching the
 within-class components to the population reference. The comparison
 scores separate readouts at 2, 3, 4, and 5 seconds on days 6–7.
 
+## PhysioNet matched personalized-model comparison
+
+Run `python physionet_models.py` for a fixed two-second left-versus-right
+decision on the original PhysioNet development dataset. The five
+participant-disjoint folds fit population models using other participants'
+first two imagery runs (4 and 8). Each evaluation participant uses their
+own runs 4 and 8 for calibration and run 12 for scoring. This measures
+within-session transfer across runs. The comparison includes population
+and aligned personal CSP-history logistic models, the GRU given the same
+aligned personal CSP features, the population CSP + theta GRU with a
+personalized head, and personal Riemannian covariance + logistic regression.
+The theta feature follows the Zhou trailing-window and pre-cue reference
+protocol. All methods use the same trial and time cutoff.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

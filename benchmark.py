@@ -54,7 +54,7 @@ def require_test_access(requested):
         raise PermissionError("confirm_final_evaluation is locked.")
 
 
-def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
+def load_trials(subjects, *, partition, unlock_test=False, features="csp", include_run_theta=False):
     subjects = tuple(subjects)
     if partition == "test":
         require_test_access(unlock_test)
@@ -77,7 +77,7 @@ def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
         name = f"S{subject:03d}R{run:02d}.edf"
         path = folder / name
         if path.exists():
-            return subject, path
+            return subject, run, path
         for attempt, base_url in enumerate(DATA_URLS * 2, start=1):
             try:
                 with urlopen(f"{base_url}/S{subject:03d}/{name}", timeout=20) as response:
@@ -96,14 +96,16 @@ def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
             except OSError as error:
                 if attempt == 2 * len(DATA_URLS):
                     raise RuntimeError(f"Could not download {name}") from error
-        return subject, path
+        return subject, run, path
 
     trials, labels, groups = [], [], []
+    runs, theta_trials = [], []
     bands = ((8, 13), (13, 30)) if features == "bandpower" else ((8, 30),)
     bandpasses = [butter(4, band, fs=RATE, btype="bandpass", output="sos") for band in bands]
     reference_channels = None
+    theta_filter = butter(4, (4, 8), fs=RATE, btype="bandpass", output="sos") if include_run_theta else None
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for subject, path in pool.map(cached_recording, files):
+        for subject, run, path in pool.map(cached_recording, files):
             name = path.name
             raw = read_raw_edf(path, verbose="ERROR")
             if raw.info["sfreq"] != RATE:
@@ -122,6 +124,11 @@ def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
                 channel_names = {channel.rstrip(".").upper(): channel for channel in channels}
                 samples = raw.get_data(picks=[channel_names[channel] for channel in selected])
             signal = np.concatenate([sosfilt(sos, samples, axis=-1) for sos in bandpasses])
+            if include_run_theta:
+                names = {channel.rstrip(".").upper(): channel for channel in channels}
+                frontal = raw.get_data(picks=[names["FZ"], names["FCZ"]])
+                theta = sosfilt(theta_filter, frontal, axis=-1)
+                theta_power = np.pad(np.cumsum(np.mean(theta ** 2, axis=0)), (1, 0))
             for annotation in raw.annotations:
                 label = annotation["description"]
                 if label not in ("T1", "T2"):
@@ -135,9 +142,28 @@ def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
                 trials.append(signal[:, start:stop].astype(np.float32))
                 labels.append(int(label == "T2"))
                 groups.append(subject)
+                if include_run_theta:
+                    runs.append(run)
+                    theta_trials.append(theta_change(theta_power, start))
     if not trials:
         raise ValueError(f"No valid left/right imagery trials in {partition}.")
-    return np.stack(trials), np.array(labels), np.array(groups)
+    result = (np.stack(trials), np.array(labels), np.array(groups))
+    if include_run_theta:
+        return (*result, np.array(runs), np.stack(theta_trials))
+    return result
+
+
+def theta_change(power, onset):
+    start, end = onset - 3 * RATE, onset - RATE
+    changes = np.full(len(TIMES), -np.inf)
+    if start < 0:
+        return changes
+    baseline = (power[end] - power[start]) / (end - start)
+    ready = TIMES >= 2
+    stops = onset + np.rint(TIMES[ready] * RATE).astype(int)
+    recent = (power[stops] - power[stops - 2 * RATE]) / (2 * RATE)
+    changes[ready] = 10 * np.log10(np.maximum(recent, 1e-30) / max(baseline, 1e-30))
+    return changes
 
 
 def trial_covariances(trials):
