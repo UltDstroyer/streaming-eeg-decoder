@@ -29,3 +29,17 @@ class ZhouTests(unittest.TestCase):
         np.testing.assert_allclose(latency, [.7, .7])
         np.testing.assert_array_equal(revised, [True, False])
         np.testing.assert_array_equal(wrong, [False, False])
+
+
+    def test_gate_can_block_revisions_without_delaying_first_report(self):
+        probabilities = np.full((1, len(zhou.TIMES), 4), .1)
+        probabilities[0, :3, 2] = .7
+        probabilities[0, 3:, 3] = .7
+        gate = np.zeros(probabilities.shape[:2], dtype=bool)
+        first, final, latency, revised, wrong = zhou.stable_reports(
+            probabilities, np.array([2]), allow_revision=gate,
+        )
+        np.testing.assert_array_equal(first, [2])
+        np.testing.assert_array_equal(final, [2])
+        np.testing.assert_allclose(latency, [.7])
+        self.assertFalse(revised[0] or wrong[0])

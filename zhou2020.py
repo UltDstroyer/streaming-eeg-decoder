@@ -162,7 +162,7 @@ def csp_windows(trials, filters):
     return b.csp_features(trials, filters, window=WINDOW, stride=STRIDE).astype(np.float32)
 
 
-def stable_reports(probabilities, labels):
+def stable_reports(probabilities, labels, *, allow_revision=None):
     winners = probabilities.argmax(axis=-1)
     winning_probabilities = probabilities.max(axis=-1)
     current = np.full(len(labels), -1)
@@ -179,14 +179,16 @@ def stable_reports(probabilities, labels):
         first_class[first] = candidate[first]
         first_time[first] = TIMES[step]
         changed = stable & (current != -1) & (candidate != current)
+        if allow_revision is not None:
+            changed &= allow_revision[:, step]
         revised |= changed
         wrong_revision |= changed & (candidate != labels)
-        current[stable] = candidate[stable]
+        current[first | changed] = candidate[first | changed]
     final = np.where(current == -1, winners[:, -1], current)
     return first_class, final, first_time, revised, wrong_revision
 
 
-def evaluate(model, dataset, subjects):
+def replay_probabilities(model, dataset, subjects):
     filters, scaler, gru, head = model
     results = []
     for subject in subjects:
@@ -204,8 +206,13 @@ def evaluate(model, dataset, subjects):
                 for classifier in (head, personalized)
             ]
         actual = labels[evaluation]
-        results.append((actual, [stable_reports(p, actual) for p in scores]))
+        results.append((actual, scores))
     return results
+
+
+def evaluate(model, dataset, subjects):
+    return [(actual, [stable_reports(p, actual) for p in scores])
+            for actual, scores in replay_probabilities(model, dataset, subjects)]
 
 
 def show(results):

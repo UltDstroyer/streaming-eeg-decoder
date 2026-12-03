@@ -217,6 +217,17 @@ Participants 04, 08, 15, and 19 are reserved. Their archives are accessed
 only by the explicitly unlocked `zhou2020.py final` path, through the same
 three controls as the other datasets.
 
+### Four-class revision policies
+
+Run `python zhou_revisions.py` to compare one fixed decision at five
+seconds, stability with revisions, and stability with risk-gated revisions.
+The gate leaves the first report unchanged. It evaluates stable replacement
+candidates using their GRU probabilities, winning class, probability margin,
+recent stability and elapsed time. The logistic risk model and its cutoff use
+only inner out-of-fold predictions. Of the cutoffs within 0.5 percentage
+points of the best inner final balanced accuracy, selection favors fewer wrong
+reversals. All three policies use the same personalized decoder and outer folds.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
