@@ -63,16 +63,26 @@ each validation fold, then the fold mean and standard deviation.
 
 ## Compare stability-based early exits
 
-Run the same development folds with either feature set:
+Run the same development folds with each feature set:
 
 ```sh
 python benchmark.py cv --features bandpower --stability
 python benchmark.py cv --features csp --stability
+python benchmark.py cv --features tangent --stability
+python benchmark.py cv --features conv --stability
 ```
 
 Bandpower uses four features per window: log mean-square power at C3
 and C4 in the 8–13 Hz and 13–30 Hz bands. Both bandpass filters are
-causal and run before trial extraction. Both classifiers exit at the first
+causal and run before trial extraction. Tangent-space and convolutional
+features use seven sensorimotor channels (FC3, FC4, C3, Cz, C4, CP3, CP4)
+with the same causal 8–30 Hz bandpass as CSP. Tangent-space windows use
+trace-normalized covariance with 10% shrinkage toward a scaled identity,
+then a matrix log at the training fold's mean covariance. The compact
+convolutional encoder learns from labeled windows in the training fold,
+then provides the same frozen eight features to LDA and GRU.
+
+Both classifiers exit at the first
 three consecutive updates that agree on the class and have a probability
 range of at most five percentage points. Trials that reach the deadline
 use the prediction at 3 seconds. The output reports balanced accuracy

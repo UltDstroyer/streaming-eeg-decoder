@@ -14,6 +14,13 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.preprocessing import StandardScaler
 
+from eeg_features import (
+    SENSORIMOTOR_CHANNELS,
+    convolutional_features,
+    tangent_features,
+    trailing_windows,
+)
+
 ROOT = Path(__file__).resolve().parent
 # Reserve participants before any data acquisition. The three 128 Hz
 # recordings are outside this 160 Hz benchmark.
@@ -108,11 +115,12 @@ def load_trials(subjects, *, partition, unlock_test=False, features="csp"):
                 raise ValueError(f"Inconsistent channel order in {name}")
 
             # Preserve the filter's past state before each cue.
-            if features == "bandpower":
-                channel_names = {channel.rstrip(".").upper(): channel for channel in channels}
-                samples = raw.get_data(picks=[channel_names["C3"], channel_names["C4"]])
-            else:
+            if features == "csp":
                 samples = raw.get_data()
+            else:
+                selected = ("C3", "C4") if features == "bandpower" else SENSORIMOTOR_CHANNELS
+                channel_names = {channel.rstrip(".").upper(): channel for channel in channels}
+                samples = raw.get_data(picks=[channel_names[channel] for channel in selected])
             signal = np.concatenate([sosfilt(sos, samples, axis=-1) for sos in bandpasses])
             for annotation in raw.annotations:
                 label = annotation["description"]
@@ -181,16 +189,24 @@ def compare(train_x, train_y, eval_x, eval_y, epochs, seed, *,
 
     if feature_set == "bandpower":
         train, evaluation = bandpower_features(train_x), bandpower_features(eval_x)
-    else:
+    elif feature_set == "csp":
         filters = fit_csp(train_x, train_y)
         train, evaluation = csp_features(train_x, filters), csp_features(eval_x, filters)
+    else:
+        train_windows = trailing_windows(train_x, WINDOW, STRIDE)
+        evaluation_windows = trailing_windows(eval_x, WINDOW, STRIDE)
+        if feature_set == "tangent":
+            train, evaluation = tangent_features(train_windows, evaluation_windows)
+        else:
+            train, evaluation = convolutional_features(
+                train_windows, evaluation_windows, train_y, seed, epochs,
+            )
     width = train.shape[-1]
     scaler = StandardScaler().fit(train.reshape(-1, width))
     train = scaler.transform(train.reshape(-1, width)).reshape(train.shape)
     evaluation = scaler.transform(evaluation.reshape(-1, width)).reshape(evaluation.shape)
     lda = LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")
     lda.fit(train.reshape(-1, width), np.repeat(train_y, train.shape[1]))
-
 
     torch.manual_seed(seed)
     torch.set_num_threads(1)
@@ -248,7 +264,7 @@ def cross_validate(trials, labels, groups, folds, epochs, *, feature_set="csp", 
 
 
 def print_scores(scores, deviations=None, *, feature_set="csp", stability=False):
-    prefix = "CSP" if feature_set == "csp" else "Bandpower"
+    prefix = {"csp": "CSP", "bandpower": "Bandpower", "tangent": "Tangent", "conv": "Conv"}[feature_set]
     if stability:
         print(f"{'Model':<17} {'Balanced accuracy':>20} {'Mean latency (s)':>20} {'Early exit rate':>20}")
         for index, classifier in enumerate(("LDA", "GRU")):
@@ -279,7 +295,7 @@ def main():
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--dev-subjects", type=int, default=len(DEV))
-    parser.add_argument("--features", choices=["csp", "bandpower"], default="csp")
+    parser.add_argument("--features", choices=["csp", "bandpower", "tangent", "conv"], default="csp")
     parser.add_argument("--stability", action="store_true", help="Evaluate the stability exit rule.")
     parser.add_argument("--unlock-test", action="store_true")
     args = parser.parse_args()
