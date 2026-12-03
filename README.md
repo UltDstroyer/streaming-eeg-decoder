@@ -357,6 +357,16 @@ at the population's two-second training-only Riemannian mean. The standalone
 covariance baseline uses a first-session personal reference. No model
 receives theta in this experiment.
 
+### Aligned personal CSP on Zhou
+
+Run `python zhou_adapted_csp.py` to benchmark aligned personal CSP with a
+logistic readout on the same Zhou development folds. Both variants use
+all 500 ms CSP windows available from cue onset to the fixed decision
+time and share the same personalized classifier protocol. The aligned
+variant fits each participant's CSP using days 1–5 before matching the
+within-class components to the population reference. The comparison
+scores separate readouts at 2, 3, 4, and 5 seconds on days 6–7.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
