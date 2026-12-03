@@ -1,0 +1,31 @@
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+import zhou2020 as zhou
+
+
+class ZhouTests(unittest.TestCase):
+    def test_holdout_is_disjoint_and_locked_before_opening(self):
+        self.assertEqual(len(zhou.DEVELOPMENT_SUBJECTS), 16)
+        self.assertEqual(len(zhou.TEST_SUBJECTS), 4)
+        self.assertFalse(set(zhou.DEVELOPMENT_SUBJECTS) & set(zhou.TEST_SUBJECTS))
+        with patch.object(zhou, "load_subject") as load:
+            with self.assertRaises(PermissionError):
+                zhou.load_dataset("test")
+            with self.assertRaises(PermissionError):
+                zhou.load_dataset("development", unlock_test=True)
+            load.assert_not_called()
+
+    def test_stability_reports_and_revises_in_a_four_class_trial(self):
+        probabilities = np.full((2, len(zhou.TIMES), 4), .1)
+        probabilities[0, :3, 2] = .7
+        probabilities[0, 3:, 3] = .7
+        probabilities[1, :, 1] = .7
+        first, final, latency, revised, wrong = zhou.stable_reports(probabilities, np.array([3, 1]))
+        np.testing.assert_array_equal(first, [2, 1])
+        np.testing.assert_array_equal(final, [3, 1])
+        np.testing.assert_allclose(latency, [.7, .7])
+        np.testing.assert_array_equal(revised, [True, False])
+        np.testing.assert_array_equal(wrong, [False, False])

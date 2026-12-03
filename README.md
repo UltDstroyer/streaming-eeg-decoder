@@ -190,6 +190,33 @@ batch replay. The adjusted first-report time adds the measured mean
 processing delay on the first-report packet to the fold mean;
 it excludes acquisition hardware, transport, and display overhead.
 
+## Four-class Zhou cross-day benchmark
+
+```sh
+python zhou2020.py cv
+```
+
+The Zhou 7-day development benchmark uses left hand, right hand, both
+feet, and cued idle. Four participant-disjoint folds are stratified by the
+recording montage. Each fold trains population CSP and a four-output GRU
+on the training participants. For each evaluation participant, the
+personalized variant fits only the classifier head using days 1–5;
+both heads are evaluated on available recordings from days 6–7. S20
+has recordings through day 6.
+
+The initial run uses run 1 from each day (typically 40 trials); select
+more with `--runs-per-day 2` through `--runs-per-day 6`. The loader reads
+selected members from the per-participant Zenodo ZIPs by byte range and
+caches only extracted trial arrays. The model uses the 26 common EEG
+channels, causal 8–30 Hz filtering before decimation to 100 Hz,
+one-vs-rest CSP, 500 ms windows, and 100 ms updates. A three-update
+stability rule permits revised reports. Results include first and final
+balanced accuracy, latency, wrong reversals, and per-class final recall.
+
+Participants 04, 08, 15, and 19 are reserved. Their archives are accessed
+only by the explicitly unlocked `zhou2020.py final` path, through the same
+three controls as the other datasets.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

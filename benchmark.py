@@ -194,7 +194,7 @@ def stability_scores(probabilities, labels):
     return balanced_accuracy_score(labels, predictions), times.mean(), (times < TIMES[-1]).mean()
 
 
-def train_gru(train, train_y, epochs, seed):
+def train_gru(train, train_y, epochs, seed, *, classes=2):
     import torch
     from torch import nn
 
@@ -202,7 +202,7 @@ def train_gru(train, train_y, epochs, seed):
     torch.manual_seed(seed)
     torch.set_num_threads(1)
     gru = nn.GRU(width, 16, batch_first=True)
-    head = nn.Linear(16, 2)
+    head = nn.Linear(16, classes)
     optimizer = torch.optim.Adam([*gru.parameters(), *head.parameters()], lr=0.003)
     features = torch.tensor(train, dtype=torch.float32)
     labels = torch.tensor(train_y, dtype=torch.long)
