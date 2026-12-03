@@ -269,6 +269,19 @@ time, fit a population LDA on the training participants and a personalized
 LDA on each evaluation participant's days 1–5. All methods are scored on
 the same available days 6–7 trials.
 
+### Filter-bank benchmarks
+
+Run `python zhou_filterbank.py` to compare filter-bank CSP + shrinkage LDA
+and a compact FBCNet-style model on the same Zhou participant folds at a
+fixed two-second decision time. Both branch the cached 8–30 Hz input into
+four causal sub-bands: 8–12, 12–16, 16–22, and 22–30 Hz. The sub-band
+filters start at imagery onset. The FBCNet-style model uses eight learned
+spatial filters per band, four temporal log-variance bins, and a linear
+classifier. The population models use training participants only.
+Personalized LDA is refit on days 1–5; personalized FBCNet freezes the
+encoder and updates only the head on those days. Evaluation uses the
+same available days 6–7 trials as the existing GRU comparison.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF
