@@ -133,7 +133,7 @@ def load_dataset(partition, *, unlock_test=False, runs_per_day=1):
         return dict(zip(subjects, workers.map(load, subjects)))
 
 
-def train_population(dataset, subjects, epochs, seed, *, theta=None, window=WINDOW, stride=STRIDE):
+def fit_population_csp(dataset, subjects):
     # Build class means in participant-sized batches to bound memory usage.
     channels = dataset[subjects[0]][0].shape[1]
     totals = np.zeros((len(CLASSES), channels, channels))
@@ -144,11 +144,16 @@ def train_population(dataset, subjects, epochs, seed, *, theta=None, window=WIND
         for cls in range(len(CLASSES)):
             totals[cls] += covariances[y == cls].sum(axis=0)
             counts[cls] += (y == cls).sum()
-    filters = np.vstack([
+    return np.vstack([
         b.csp_from_covariances(totals[cls] / counts[cls],
                                (totals.sum(axis=0) - totals[cls]) / (counts.sum() - counts[cls]))[[0, -1]]
         for cls in range(len(CLASSES))
     ])
+
+
+def train_population(dataset, subjects, epochs, seed, *, theta=None, window=WINDOW, stride=STRIDE,
+                     loss_step=None):
+    filters = fit_population_csp(dataset, subjects)
     values = np.concatenate([
         decoder_features(dataset[subject][0], filters, None if theta is None else theta[subject],
                          window=window, stride=stride)
@@ -158,7 +163,7 @@ def train_population(dataset, subjects, epochs, seed, *, theta=None, window=WIND
     flat = values.reshape(-1, values.shape[-1])
     scaler = StandardScaler().fit(flat)
     values = scaler.transform(flat).reshape(values.shape)
-    gru, head = b.train_gru(values, labels, epochs, seed, classes=len(CLASSES))
+    gru, head = b.train_gru(values, labels, epochs, seed, classes=len(CLASSES), loss_step=loss_step)
     gru.requires_grad_(False)
     return filters, scaler, gru, head
 

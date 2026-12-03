@@ -53,7 +53,7 @@ def tangent_vectors(covariances, reference):
 
 
 def fit_logistic(features, labels):
-    return LogisticRegression(C=1, max_iter=1000).fit(features, labels)
+    return LogisticRegression(C=1, max_iter=5000).fit(features, labels)
 
 
 def covariance_predictions(covariances, dataset, train, validation):

@@ -331,6 +331,19 @@ any backlog from previous packets. Total CPU time sums work over the replay
 through that deadline. Hardware acquisition, transport, user calibration,
 training, and display latency are outside these timings.
 
+### BCI2a two-second ablation
+
+Run `python bci2a_ablation.py` to compare the prior BCI2a result with
+fixed-time alternatives on the same development folds. Logistic
+regression uses either Riemannian covariance or CSP power from the
+two-second prefix, final 500 ms window, or concatenated trailing-window
+history. The prefix comparison tests CSP fitted either on population
+training participants or on each evaluation participant's first session.
+GRU variants keep the original head adaptation and compare all-window
+training with two-second-only loss and an input ablation without theta.
+A separate logistic classifier refits the original GRU's frozen two-second
+hidden representation on first-session trials.
+
 ## Held-out test access
 
 The test participants are reserved by ID in `benchmark.py`. Their EDF

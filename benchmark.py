@@ -194,7 +194,7 @@ def stability_scores(probabilities, labels):
     return balanced_accuracy_score(labels, predictions), times.mean(), (times < TIMES[-1]).mean()
 
 
-def train_gru(train, train_y, epochs, seed, *, classes=2):
+def train_gru(train, train_y, epochs, seed, *, classes=2, loss_step=None):
     import torch
     from torch import nn
 
@@ -210,8 +210,12 @@ def train_gru(train, train_y, epochs, seed, *, classes=2):
         for batch in torch.randperm(len(features)).split(64):
             optimizer.zero_grad()
             sequence, _ = gru(features[batch])
-            logits = head(sequence).transpose(1, 2)
-            targets = labels[batch, None].expand(-1, sequence.shape[1])
+            if loss_step is None:
+                logits = head(sequence).transpose(1, 2)
+                targets = labels[batch, None].expand(-1, sequence.shape[1])
+            else:
+                logits = head(sequence[:, loss_step])
+                targets = labels[batch]
             nn.functional.cross_entropy(logits, targets).backward()
             optimizer.step()
     gru.eval()
